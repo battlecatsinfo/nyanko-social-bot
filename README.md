@@ -1,5 +1,12 @@
 # nyanko-social-bot
 
+[![CI](https://github.com/battlecatsinfo/nyanko-social-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/battlecatsinfo/nyanko-social-bot/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Discord](https://img.shields.io/badge/Discord-%E5%8A%A0%E5%85%A5%E4%BC%BA%E6%9C%8D%E5%99%A8-5865F2?logo=discord&logoColor=white)](https://discord.gg/A9gZeDu2mv)
+
 追蹤《貓咪大戰爭》官方社群帳號的新貼文，並以 Discord Embed 推播到指定頻道。
 
 ### 預設追蹤帳號
@@ -133,6 +140,10 @@ scripts/      # 搭配本機 RSSHub 的執行腳本
 tests/        # 單元測試與本機 Mock 端對端測試
 assets/       # Bot 圖示素材
 ```
+
+## Discord Server
+
+[![](https://dcbadge.limes.pink/api/server/https://discord.gg/A9gZeDu2mv)](https://discord.gg/A9gZeDu2mv)
 
 ## 授權
 
