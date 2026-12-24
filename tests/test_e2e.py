@@ -307,6 +307,134 @@ class TestEndToEnd(unittest.TestCase):
             self.assertIn("50013", err_text)
             self.assertIn("Missing Permissions", err_text)
 
+    def test_per_platform_channel_ids_without_global_channel_id(self) -> None:
+        state = MockSocialState.with_nyanko_samples()
+        with MockSocialServer(state) as srv, tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / "split_channels.env"
+            env_path.write_text(
+                "\n".join(
+                    [
+                        "DISCORD_BOT_TOKEN=test-discord-bot-token",
+                        "DISCORD_CHANNEL_ID_X=111000001",
+                        "DISCORD_CHANNEL_ID_IG=222000002",
+                        "DISCORD_CHANNEL_ID_FB=333000003",
+                        f"DISCORD_API_BASE={srv.base_url}/api/v10",
+                        f"STATE_DB_PATH={Path(tmp) / 'split.db'}",
+                        "SEED_ON_FIRST_RUN=false",
+                        f"X_RSS_URL={srv.base_url}/rss/x/PONOS_GAME",
+                        f"IG_RSS_URL={srv.base_url}/rss/ig/insta_nyanko_zh",
+                        f"FB_RSS_URL={srv.base_url}/rss/fb/NyankoTW",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            clean_env = {
+                k: v
+                for k, v in os.environ.items()
+                if not k.startswith(
+                    ("DISCORD_", "X_", "IG_", "FB_", "STATE_DB_PATH", "SEED_ON_FIRST_RUN")
+                )
+            }
+            with mock.patch.dict(os.environ, clean_env, clear=True):
+                rc_test = cli_main(["--env", str(env_path), "--test-discord"])
+                self.assertEqual(rc_test, 0)
+                self.assertEqual(
+                    [m["channel_id"] for m in state.discord_messages],
+                    ["111000001", "222000002", "333000003"],
+                )
+                self.assertIn(
+                    "PONOS_GAME", state.discord_messages[0]["payload"]["embeds"][0]["description"]
+                )
+                self.assertIn(
+                    "insta_nyanko_zh",
+                    state.discord_messages[1]["payload"]["embeds"][0]["description"],
+                )
+                self.assertIn(
+                    "NyankoTW", state.discord_messages[2]["payload"]["embeds"][0]["description"]
+                )
+
+                state.discord_messages.clear()
+
+                rc_once = cli_main(["--env", str(env_path), "--once"])
+                self.assertEqual(rc_once, 0)
+                by_channel: dict[str, list[str]] = {}
+                for msg in state.discord_messages:
+                    by_channel.setdefault(msg["channel_id"], []).append(
+                        msg["payload"]["embeds"][0]["title"]
+                    )
+                self.assertEqual(by_channel["111000001"], ["@PONOS_GAME 新貼文！"] * 2)
+                self.assertEqual(by_channel["222000002"], ["@insta_nyanko_zh 新貼文！"] * 2)
+                self.assertEqual(by_channel["333000003"], ["@NyankoTW 新貼文！"] * 2)
+
+    def test_account_channel_id_overrides_global_webhook(self) -> None:
+        state = MockSocialState.with_nyanko_samples()
+        with MockSocialServer(state) as srv, tempfile.TemporaryDirectory() as tmp:
+            cfg = self._build_config(srv.base_url, str(Path(tmp) / "override.db"))
+            cfg.discord_webhook_url = f"{srv.base_url}/api/webhooks/global/secret"
+            cfg.discord_channel_id = None
+            cfg.seed_on_first_run = False
+            # X has explicit channel_id; IG has explicit channel_id; FB has explicit webhook_url
+            cfg.accounts[0].channel_id = "111000099"
+            cfg.accounts[1].channel_id = None  # Falls back to global webhook
+            runner = SocialBotRunner(cfg)
+            try:
+                report = runner.run_once()
+                self.assertTrue(report.all_ok)
+                x_msgs = [
+                    m
+                    for m in state.discord_messages
+                    if "PONOS_GAME" in m["payload"]["embeds"][0]["title"]
+                ]
+                ig_msgs = [
+                    m
+                    for m in state.discord_messages
+                    if "insta_nyanko_zh" in m["payload"]["embeds"][0]["title"]
+                ]
+                self.assertEqual(len(x_msgs), 2)
+                self.assertTrue(
+                    all(m["mode"] == "bot_api" and m["channel_id"] == "111000099" for m in x_msgs)
+                )
+                self.assertEqual(len(ig_msgs), 2)
+                self.assertTrue(all(m["mode"] == "webhook" for m in ig_msgs))
+            finally:
+                runner.close()
+
+    def test_cli_test_discord_reports_missing_channel_for_unconfigured_platform(self) -> None:
+        state = MockSocialState.with_nyanko_samples()
+        with MockSocialServer(state) as srv, tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / "partial.env"
+            env_path.write_text(
+                "\n".join(
+                    [
+                        "DISCORD_BOT_TOKEN=test-discord-bot-token",
+                        "DISCORD_CHANNEL_ID_X=111000001",
+                        "DISCORD_CHANNEL_ID_IG=222000002",
+                        f"DISCORD_API_BASE={srv.base_url}/api/v10",
+                        f"STATE_DB_PATH={Path(tmp) / 'partial.db'}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            clean_env = {
+                k: v
+                for k, v in os.environ.items()
+                if not k.startswith(("DISCORD_", "X_", "IG_", "FB_", "STATE_DB_PATH"))
+            }
+            stderr_buf = io.StringIO()
+            with mock.patch.dict(os.environ, clean_env, clear=True):
+                with contextlib.redirect_stderr(stderr_buf):
+                    rc = cli_main(["--env", str(env_path), "--test-discord"])
+            self.assertEqual(rc, 1)
+            self.assertEqual(
+                [m["channel_id"] for m in state.discord_messages],
+                ["111000001", "222000002"],
+            )
+            self.assertIn("DISCORD_CHANNEL_ID_FB", stderr_buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

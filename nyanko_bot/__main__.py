@@ -71,15 +71,44 @@ def main(argv: list[str] | None = None) -> int:
     if args.test_discord:
         http = HttpClient(timeout=config.http_timeout, max_retries=config.http_max_retries)
         pub = DiscordPublisher(http, config)
-        try:
-            resp = pub.send_test_message()
-        except HttpError as exc:
-            print(f"[ERROR] Discord 測試訊息發送失敗：{exc}", file=sys.stderr)
-            if exc.body:
-                print(f"        回應內容：{exc.body.strip()[:1000]}", file=sys.stderr)
-            return 1
-        print(f"[OK] Discord 測試訊息發送成功：{json.dumps(resp, ensure_ascii=False)}")
-        return 0
+        groups = pub.group_accounts_by_target()
+        all_ok = True
+        for accounts, webhook_url, channel_id in groups:
+            label = (
+                " / ".join(f"{a.platform.value} @{a.handle}" for a in accounts)
+                if accounts
+                else "default"
+            )
+            target_desc = (
+                "webhook"
+                if webhook_url
+                else (f"channel:{channel_id}" if channel_id else "unconfigured")
+            )
+            try:
+                resp = pub.send_test_message(
+                    account=accounts[0] if accounts else None,
+                    target_accounts=accounts or None,
+                )
+            except HttpError as exc:
+                all_ok = False
+                print(
+                    f"[ERROR] Discord 測試訊息發送失敗（{label} -> {target_desc}）：{exc}",
+                    file=sys.stderr,
+                )
+                if exc.body:
+                    print(f"        回應內容：{exc.body.strip()[:1000]}", file=sys.stderr)
+            except ValueError as exc:
+                all_ok = False
+                print(
+                    f"[ERROR] Discord 測試訊息發送失敗（{label} -> {target_desc}）：{exc}",
+                    file=sys.stderr,
+                )
+            else:
+                print(
+                    f"[OK] Discord 測試訊息發送成功（{label} -> {target_desc}）："
+                    f"{json.dumps(resp, ensure_ascii=False)}"
+                )
+        return 0 if all_ok else 1
 
     runner = SocialBotRunner(config)
     try:
@@ -91,6 +120,7 @@ def main(argv: list[str] | None = None) -> int:
                         "name": r.account.name,
                         "platform": r.account.platform.value,
                         "handle": r.account.handle,
+                        "discord_target": config.describe_discord_target(r.account),
                         "ok": r.ok,
                         "strategy": r.strategy_used,
                         "post_count": len(r.posts),
@@ -114,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
                     status = "OK" if r.ok else "FAIL"
                     print(
                         f"[{status}] {r.account.name} ({r.account.platform.value} @{r.account.handle}) "
+                        f"| target={config.describe_discord_target(r.account)} "
                         f"| strategy={r.strategy_used or 'none'} | posts={len(r.posts)}"
                     )
                     if r.posts:
@@ -130,7 +161,8 @@ def main(argv: list[str] | None = None) -> int:
             for a in report.accounts:
                 status = "OK" if a.ok else "FAIL"
                 print(
-                    f"[{status}] {a.account.name} (@{a.account.handle}): "
+                    f"[{status}] {a.account.name} (@{a.account.handle}) "
+                    f"[{config.describe_discord_target(a.account)}]: "
                     f"fetched={a.fetched_count}, would_seed={a.seeded_count}, would_publish={a.published_count}"
                 )
                 if a.errors:
@@ -140,7 +172,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.once:
             if not config.has_discord_credentials():
                 print(
-                    "[ERROR] 尚未設定 Discord 憑證（請設定 DISCORD_WEBHOOK_URL 或 DISCORD_BOT_TOKEN + DISCORD_CHANNEL_ID）。",
+                    "[ERROR] 尚未設定 Discord 憑證（請設定 DISCORD_WEBHOOK_URL[_X|_IG|_FB] 或 "
+                    "DISCORD_BOT_TOKEN + DISCORD_CHANNEL_ID[_X|_IG|_FB]）。",
                     file=sys.stderr,
                 )
                 return 2
@@ -149,7 +182,8 @@ def main(argv: list[str] | None = None) -> int:
 
         if not config.has_discord_credentials():
             print(
-                "[ERROR] 尚未設定 Discord 憑證（請設定 DISCORD_WEBHOOK_URL 或 DISCORD_BOT_TOKEN + DISCORD_CHANNEL_ID）。",
+                "[ERROR] 尚未設定 Discord 憑證（請設定 DISCORD_WEBHOOK_URL[_X|_IG|_FB] 或 "
+                "DISCORD_BOT_TOKEN + DISCORD_CHANNEL_ID[_X|_IG|_FB]）。",
                 file=sys.stderr,
             )
             return 2

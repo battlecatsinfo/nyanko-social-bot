@@ -34,6 +34,14 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
+def _env_str(name: str) -> str | None:
+    raw = os.environ.get(name)
+    if raw is None:
+        return None
+    val = raw.strip()
+    return val or None
+
+
 def _split_urls(raw: str | None) -> list[str]:
     if not raw:
         return []
@@ -65,9 +73,24 @@ class BotConfig:
 
     def resolve_discord_target(self, account: AccountConfig) -> tuple[str | None, str | None]:
         """Return (webhook_url, channel_id) for an account, preferring account-level overrides."""
-        webhook = account.webhook_url or self.discord_webhook_url
-        channel_id = account.channel_id or self.discord_channel_id
-        return webhook, channel_id
+        if account.webhook_url:
+            return account.webhook_url, None
+        if account.channel_id:
+            return None, account.channel_id
+        if self.discord_webhook_url:
+            return self.discord_webhook_url, None
+        return None, self.discord_channel_id
+
+    def describe_discord_target(self, account: AccountConfig) -> str:
+        """Return a safe, human-readable target summary without exposing secrets."""
+        webhook, channel_id = self.resolve_discord_target(account)
+        if webhook:
+            return "webhook"
+        if channel_id:
+            if self.discord_bot_token:
+                return f"channel:{channel_id}"
+            return f"channel:{channel_id} (missing DISCORD_BOT_TOKEN)"
+        return "unconfigured"
 
     def has_discord_credentials(self) -> bool:
         if self.discord_webhook_url:
@@ -75,7 +98,10 @@ class BotConfig:
         if self.discord_bot_token and self.discord_channel_id:
             return True
         for acc in self.accounts:
-            if acc.webhook_url or (self.discord_bot_token and acc.channel_id):
+            if not acc.enabled:
+                continue
+            webhook, channel_id = self.resolve_discord_target(acc)
+            if webhook or (self.discord_bot_token and channel_id):
                 return True
         return False
 
@@ -88,8 +114,8 @@ def default_accounts() -> list[AccountConfig]:
             platform=Platform.X,
             handle="PONOS_GAME",
             enabled=True,
-            channel_id=os.environ.get("DISCORD_CHANNEL_ID_X") or None,
-            webhook_url=os.environ.get("DISCORD_WEBHOOK_URL_X") or None,
+            channel_id=_env_str("DISCORD_CHANNEL_ID_X"),
+            webhook_url=_env_str("DISCORD_WEBHOOK_URL_X"),
             rss_urls=_split_urls(os.environ.get("X_RSS_URL")),
             strategies=["rss", "api_v2", "syndication"],
         ),
@@ -98,8 +124,8 @@ def default_accounts() -> list[AccountConfig]:
             platform=Platform.INSTAGRAM,
             handle="insta_nyanko_zh",
             enabled=True,
-            channel_id=os.environ.get("DISCORD_CHANNEL_ID_IG") or None,
-            webhook_url=os.environ.get("DISCORD_WEBHOOK_URL_IG") or None,
+            channel_id=_env_str("DISCORD_CHANNEL_ID_IG"),
+            webhook_url=_env_str("DISCORD_WEBHOOK_URL_IG"),
             rss_urls=_split_urls(os.environ.get("IG_RSS_URL")),
             strategies=["rss", "web_profile_info", "html"],
         ),
@@ -108,8 +134,8 @@ def default_accounts() -> list[AccountConfig]:
             platform=Platform.FACEBOOK,
             handle="NyankoTW",
             enabled=True,
-            channel_id=os.environ.get("DISCORD_CHANNEL_ID_FB") or None,
-            webhook_url=os.environ.get("DISCORD_WEBHOOK_URL_FB") or None,
+            channel_id=_env_str("DISCORD_CHANNEL_ID_FB"),
+            webhook_url=_env_str("DISCORD_WEBHOOK_URL_FB"),
             rss_urls=_split_urls(os.environ.get("FB_RSS_URL")),
             strategies=["rss", "graph_api", "html"],
         ),
@@ -122,18 +148,18 @@ def load_config(env_path: str | Path | None = ".env") -> BotConfig:
         load_dotenv(env_path)
 
     return BotConfig(
-        discord_bot_token=os.environ.get("DISCORD_BOT_TOKEN") or None,
-        discord_channel_id=os.environ.get("DISCORD_CHANNEL_ID") or None,
-        discord_webhook_url=os.environ.get("DISCORD_WEBHOOK_URL") or None,
-        discord_api_base=os.environ.get("DISCORD_API_BASE") or "https://discord.com/api/v10",
+        discord_bot_token=_env_str("DISCORD_BOT_TOKEN"),
+        discord_channel_id=_env_str("DISCORD_CHANNEL_ID"),
+        discord_webhook_url=_env_str("DISCORD_WEBHOOK_URL"),
+        discord_api_base=_env_str("DISCORD_API_BASE") or "https://discord.com/api/v10",
         poll_interval_seconds=int(os.environ.get("POLL_INTERVAL_SECONDS") or 7200),
-        state_db_path=os.environ.get("STATE_DB_PATH") or "data/state.db",
+        state_db_path=_env_str("STATE_DB_PATH") or "data/state.db",
         seed_on_first_run=_env_bool("SEED_ON_FIRST_RUN", True),
         max_posts_per_cycle=int(os.environ.get("MAX_POSTS_PER_CYCLE") or 5),
         http_timeout=float(os.environ.get("HTTP_TIMEOUT") or 15.0),
         http_max_retries=int(os.environ.get("HTTP_MAX_RETRIES") or 2),
-        x_bearer_token=os.environ.get("X_BEARER_TOKEN") or None,
-        ig_session_id=os.environ.get("IG_SESSION_ID") or None,
-        fb_access_token=os.environ.get("FB_ACCESS_TOKEN") or None,
+        x_bearer_token=_env_str("X_BEARER_TOKEN"),
+        ig_session_id=_env_str("IG_SESSION_ID"),
+        fb_access_token=_env_str("FB_ACCESS_TOKEN"),
         accounts=default_accounts(),
     )

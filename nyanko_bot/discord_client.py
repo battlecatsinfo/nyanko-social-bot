@@ -32,6 +32,12 @@ PLATFORM_STYLE: dict[Platform, dict[str, Any]] = {
     },
 }
 
+PLATFORM_ENV_SUFFIX: dict[Platform, str] = {
+    Platform.X: "X",
+    Platform.INSTAGRAM: "IG",
+    Platform.FACEBOOK: "FB",
+}
+
 MAX_EMBED_DESCRIPTION = 3900
 
 
@@ -80,27 +86,66 @@ class DiscordPublisher:
         payload = build_post_payload(post, account)
         return self._send_payload(payload, account=account)
 
-    def send_test_message(self, account: AccountConfig | None = None) -> dict[str, Any]:
+    def group_accounts_by_target(
+        self,
+    ) -> list[tuple[list[AccountConfig], str | None, str | None]]:
+        """Group enabled accounts that share the same resolved Discord target."""
+        enabled = [acc for acc in self.config.accounts if acc.enabled]
+        if not enabled:
+            return [([], self.config.discord_webhook_url, self.config.discord_channel_id)]
+
+        groups: dict[tuple[str | None, str | None], list[AccountConfig]] = {}
+        for acc in enabled:
+            key = self.config.resolve_discord_target(acc)
+            groups.setdefault(key, []).append(acc)
+
+        return [(accs, webhook, channel_id) for (webhook, channel_id), accs in groups.items()]
+
+    def send_test_message(
+        self,
+        account: AccountConfig | None = None,
+        *,
+        target_accounts: list[AccountConfig] | None = None,
+    ) -> dict[str, Any]:
         """Send a test embed to verify Discord Bot Token / Webhook connectivity."""
         now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        listed = target_accounts if target_accounts is not None else ([account] if account else [])
+        if listed:
+            lines = [
+                f"• {PLATFORM_STYLE[acc.platform]['label']}：`@{acc.handle}`" for acc in listed
+            ]
+            description = "此頻道追蹤目標：\n" + "\n".join(lines)
+            if len(listed) == 1:
+                only = listed[0]
+                title = f"Nyanko Social Bot — {only.name} 連線測試"
+                color = PLATFORM_STYLE[only.platform]["color"]
+            else:
+                title = "Nyanko Social Bot — 連線測試"
+                color = 0xF5A623
+        else:
+            title = "Nyanko Social Bot — 連線測試"
+            description = (
+                "目前追蹤目標：\n"
+                "• X：`@PONOS_GAME`\n"
+                "• Instagram：`@insta_nyanko_zh`\n"
+                "• Facebook：`@NyankoTW`"
+            )
+            color = 0xF5A623
+
         payload = {
             "content": "✅ 貓咪大戰爭社群通知 Bot 連線測試成功！",
             "embeds": [
                 {
-                    "title": "Nyanko Social Bot — 連線測試",
-                    "description": (
-                        "目前追蹤目標：\n"
-                        "• X：`@PONOS_GAME`\n"
-                        "• Instagram：`@insta_nyanko_zh`\n"
-                        "• Facebook：`@NyankoTW`"
-                    ),
-                    "color": 0xF5A623,
+                    "title": title,
+                    "description": description,
+                    "color": color,
                     "timestamp": now_iso,
                     "footer": {"text": "Nyanko Social Bot"},
                 }
             ],
         }
-        return self._send_payload(payload, account=account)
+        send_account = account or (listed[0] if listed else None)
+        return self._send_payload(payload, account=send_account)
 
     def _send_payload(
         self,
@@ -114,7 +159,6 @@ class DiscordPublisher:
             webhook_url = self.config.discord_webhook_url
             channel_id = self.config.discord_channel_id
 
-        # Prefer Bot Token + Channel ID when explicitly configured, or Webhook when provided
         if webhook_url:
             sep = "&" if "?" in webhook_url else "?"
             url = f"{webhook_url}{sep}wait=true"
@@ -131,7 +175,15 @@ class DiscordPublisher:
             resp = self.http.post_json(url, payload, headers=headers)
             return resp.json() if resp.body else {"status": resp.status}
 
+        if account is not None:
+            suffix = PLATFORM_ENV_SUFFIX[account.platform]
+            raise ValueError(
+                f"Discord target not configured for {account.name} (@{account.handle}). "
+                f"Set DISCORD_WEBHOOK_URL_{suffix} / DISCORD_WEBHOOK_URL, or "
+                f"DISCORD_BOT_TOKEN with DISCORD_CHANNEL_ID_{suffix} / DISCORD_CHANNEL_ID."
+            )
+
         raise ValueError(
             "Discord target not configured. Set DISCORD_WEBHOOK_URL or both "
-            "DISCORD_BOT_TOKEN and DISCORD_CHANNEL_ID."
+            "DISCORD_BOT_TOKEN and DISCORD_CHANNEL_ID (or DISCORD_CHANNEL_ID_{X,IG,FB})."
         )

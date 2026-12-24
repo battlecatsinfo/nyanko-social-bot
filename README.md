@@ -43,8 +43,19 @@ cp .env.example .env
 
 編輯 `.env`，填入 Discord 憑證（二選一）：
 
-- **Webhook**（最簡單）：填入 `DISCORD_WEBHOOK_URL`
-- **Bot**：填入 `DISCORD_BOT_TOKEN` 與 `DISCORD_CHANNEL_ID`（Bot 需具備目標頻道的 `Send Messages` 與 `Embed Links` 權限）
+- **Webhook**（最簡單）：填入 `DISCORD_WEBHOOK_URL`（或個別填入 `DISCORD_WEBHOOK_URL_X`、`DISCORD_WEBHOOK_URL_IG`、`DISCORD_WEBHOOK_URL_FB`）
+- **Bot**：填入 `DISCORD_BOT_TOKEN` 與頻道 ID（Bot 需具備目標頻道的 `Send Messages` 與 `Embed Links` 權限）
+  - 全部推播到同一頻道：填入 `DISCORD_CHANNEL_ID`
+  - 三個平台分別推播到不同頻道：填入 `DISCORD_CHANNEL_ID_X`、`DISCORD_CHANNEL_ID_IG`、`DISCORD_CHANNEL_ID_FB`（此時 `DISCORD_CHANNEL_ID` 可留空）：
+
+```env
+DISCORD_BOT_TOKEN=your-bot-token
+DISCORD_CHANNEL_ID_X=111111111111111111
+DISCORD_CHANNEL_ID_IG=222222222222222222
+DISCORD_CHANNEL_ID_FB=333333333333333333
+```
+
+> 目標選擇優先順序為：平台專屬 Webhook → 平台專屬 Channel ID → 預設 Webhook → 預設 Channel ID。執行 `--test-discord` 會自動針對所有已設定的不重複頻道各發送一則測試訊息。
 
 並設定各平台的 RSS 來源（支援逗號分隔多個備援網址）。搭配本機 RSSHub 時，預設端點為 `http://127.0.0.1:1200`，例如：
 
