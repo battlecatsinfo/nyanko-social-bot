@@ -1,0 +1,46 @@
+[project]
+name = "nyanko-social-bot"
+version = "1.0.0"
+description = "貓咪大戰爭社群平台 (X / Instagram / Facebook) -> Discord 自動通知 Bot"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+keywords = ["discord", "bot", "battle-cats", "nyanko", "social-media", "rss", "webhook"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Communications :: Chat",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/battlecatsinfo/nyanko-social-bot"
+Repository = "https://github.com/battlecatsinfo/nyanko-social-bot"
+Issues = "https://github.com/battlecatsinfo/nyanko-social-bot/issues"
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

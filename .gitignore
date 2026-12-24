@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+
+# Virtual environments & uv
+.venv/
+venv/
+ENV/
+env/
+
+# Local secrets & runtime configuration (DO NOT COMMIT)
+.env
+.env.*
+!.env.example
+
+# SQLite state database & runtime data
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Local self-hosted RSSHub instance
+rsshub/
+
+# Test & linter caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
