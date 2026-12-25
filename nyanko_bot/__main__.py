@@ -39,6 +39,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Health check: test fetching posts from all configured social accounts",
     )
     parser.add_argument(
+        "--check-updates",
+        action="store_true",
+        help="Check iOS App Store versions for TW/JP/EN/KR without sending Discord or writing DB",
+    )
+    parser.add_argument(
+        "--updates-dry-run",
+        action="store_true",
+        help="Dry-run iOS App Store update check against state.db without sending to Discord",
+    )
+    parser.add_argument(
+        "--updates-once",
+        action="store_true",
+        help="Check iOS App Store versions once and publish new versions to Discord",
+    )
+    parser.add_argument(
         "--test-discord",
         action="store_true",
         help="Send a test embed to the configured Discord channel/webhook",
@@ -112,14 +127,16 @@ def main(argv: list[str] | None = None) -> int:
 
     runner = SocialBotRunner(config)
     try:
-        if args.check:
-            results = runner.check_all()
+        if args.check or args.check_updates:
+            target_accounts = config.app_update_accounts if args.check_updates else config.accounts
+            results = runner.check_all(accounts=target_accounts)
             if args.json:
                 output = [
                     {
                         "name": r.account.name,
                         "platform": r.account.platform.value,
                         "handle": r.account.handle,
+                        "region": r.account.region,
                         "discord_target": config.describe_discord_target(r.account),
                         "ok": r.ok,
                         "strategy": r.strategy_used,
@@ -127,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
                         "latest_post": (
                             {
                                 "id": r.posts[0].post_id,
+                                "version": r.posts[0].version,
                                 "url": r.posts[0].url,
                                 "published_at": r.posts[0].published_iso(),
                                 "text_preview": r.posts[0].text[:120],
@@ -150,14 +168,19 @@ def main(argv: list[str] | None = None) -> int:
                     if r.posts:
                         p = r.posts[0]
                         preview = p.text.replace("\n", " ")[:80]
-                        print(f"       最新貼文: {p.url}")
+                        if p.version:
+                            print(f"       目前版本: {p.version}")
+                        print(f"       連結: {p.url}")
                         print(f"       摘要: {preview}")
                     if r.errors:
                         print(f"       錯誤紀錄: {' ; '.join(r.errors)}")
             return 0 if all(r.ok for r in results) else 1
 
-        if args.dry_run:
-            report = runner.run_once(dry_run=True)
+        if args.dry_run or args.updates_dry_run:
+            target_accounts = (
+                config.app_update_accounts if args.updates_dry_run else config.accounts
+            )
+            report = runner.run_once(dry_run=True, accounts=target_accounts)
             for a in report.accounts:
                 status = "OK" if a.ok else "FAIL"
                 print(
@@ -167,6 +190,18 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 if a.errors:
                     print(f"       errors: {' ; '.join(a.errors)}")
+            return 0 if report.all_ok else 1
+
+        if args.updates_once:
+            if not config.has_discord_credentials(include_updates=True):
+                print(
+                    "[ERROR] 尚未設定更新通知的 Discord 憑證（請設定 DISCORD_WEBHOOK_URL_UPDATE / "
+                    "DISCORD_WEBHOOK_URL 或 DISCORD_BOT_TOKEN + DISCORD_CHANNEL_ID_UPDATE / "
+                    "DISCORD_CHANNEL_ID）。",
+                    file=sys.stderr,
+                )
+                return 2
+            report = runner.run_once(dry_run=False, accounts=config.app_update_accounts)
             return 0 if report.all_ok else 1
 
         if args.once:

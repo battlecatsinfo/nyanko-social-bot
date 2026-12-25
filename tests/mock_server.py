@@ -17,6 +17,7 @@ class MockSocialState:
     x_posts: list[dict[str, Any]] = field(default_factory=list)
     ig_posts: list[dict[str, Any]] = field(default_factory=list)
     fb_posts: list[dict[str, Any]] = field(default_factory=list)
+    app_store_apps: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     fail_routes: dict[str, int] = field(default_factory=dict)
     discord_429_remaining: int = 0
@@ -336,6 +337,19 @@ def _build_handler(state: MockSocialState) -> type[BaseHTTPRequestHandler]:
                 ]
                 html = f'<html><head><script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script></head></html>'
                 self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+                return
+
+            # --- iOS App Store Lookup API ---
+            if path == "/lookup":
+                bundle_id = (qs.get("bundleId") or [""])[0]
+                country = (qs.get("country") or ["tw"])[0].lower()
+                app = state.app_store_apps.get(
+                    f"{bundle_id}:{country}"
+                ) or state.app_store_apps.get(bundle_id)
+                if not app:
+                    self._send_json(200, {"resultCount": 0, "results": []})
+                    return
+                self._send_json(200, {"resultCount": 1, "results": [app]})
                 return
 
             self._send(404, b"Not Found", "text/plain")

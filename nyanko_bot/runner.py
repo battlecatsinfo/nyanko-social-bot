@@ -83,20 +83,27 @@ class SocialBotRunner:
         fetcher = self.fetchers[account.platform]
         return fetcher.fetch(account)
 
-    def check_all(self) -> list[FetchResult]:
+    def check_all(self, *, accounts: list[AccountConfig] | None = None) -> list[FetchResult]:
         """Fetch from all enabled accounts without publishing or mutating state."""
+        targets = self.config.accounts if accounts is None else accounts
         results: list[FetchResult] = []
-        for acc in self.config.accounts:
+        for acc in targets:
             if not acc.enabled:
                 continue
             results.append(self.check_account(acc))
         return results
 
-    def run_once(self, *, dry_run: bool = False) -> CycleReport:
+    def run_once(
+        self,
+        *,
+        dry_run: bool = False,
+        accounts: list[AccountConfig] | None = None,
+    ) -> CycleReport:
         """Execute a single poll cycle across all enabled accounts."""
+        targets = self.config.accounts if accounts is None else accounts
         report = CycleReport()
 
-        for account in self.config.accounts:
+        for account in targets:
             if not account.enabled:
                 continue
             acc_report = self._process_account(account, dry_run=dry_run)

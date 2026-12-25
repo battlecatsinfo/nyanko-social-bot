@@ -7,6 +7,7 @@ from typing import Any
 
 from . import __version__
 from .config import BotConfig
+from .fetchers.app_store_fetcher import extract_release_notes_preview
 from .http_client import HttpClient
 from .models import AccountConfig, Platform, Post
 
@@ -30,20 +31,29 @@ PLATFORM_STYLE: dict[Platform, dict[str, Any]] = {
         "color": 0x1877F2,
         "profile_url": "https://www.facebook.com/{handle}",
     },
+    Platform.APP_STORE: {
+        "label": "App Store",
+        "color": 0x0D96F6,
+        "profile_url": "https://apps.apple.com/",
+    },
 }
 
 PLATFORM_ENV_SUFFIX: dict[Platform, str] = {
     Platform.X: "X",
     Platform.INSTAGRAM: "IG",
     Platform.FACEBOOK: "FB",
+    Platform.APP_STORE: "UPDATE",
 }
 
 MAX_EMBED_DESCRIPTION = 3900
 
 
 def build_post_payload(post: Post, account: AccountConfig) -> dict[str, Any]:
-    """Build a Discord message JSON payload with a rich Embed for a social post."""
+    """Build a Discord message JSON payload with a rich Embed for a social post or app update."""
     style = PLATFORM_STYLE[post.platform]
+
+    if post.platform == Platform.APP_STORE:
+        return _build_app_update_payload(post, account, style)
 
     description = post.text.strip()
     if len(description) > MAX_EMBED_DESCRIPTION:
@@ -72,6 +82,57 @@ def build_post_payload(post: Post, account: AccountConfig) -> dict[str, Any]:
         "content": f"📢 **{account.name}** 有新貼文！\n{post.url}",
         "embeds": [embed],
     }
+
+
+def _build_app_update_payload(
+    post: Post,
+    account: AccountConfig,
+    style: dict[str, Any],
+) -> dict[str, Any]:
+    version = post.version or "unknown"
+    region = (account.region or account.country or "").upper()
+    preview = extract_release_notes_preview(post.text, version=version)
+
+    description = post.text.strip()
+    if len(description) > MAX_EMBED_DESCRIPTION:
+        description = description[: MAX_EMBED_DESCRIPTION - 1].rstrip() + "…"
+    if not description:
+        description = "（此版本未提供更新說明，請點擊連結查看）"
+
+    allowed_mentions: dict[str, Any] = {}
+    if account.role_id:
+        mention = f"<@&{account.role_id}>"
+        allowed_mentions = {"roles": [account.role_id]}
+    else:
+        role_label = account.role_name or f"nyanko_update_{region.lower() or 'app'}"
+        mention = f"@{role_label}"
+
+    embed: dict[str, Any] = {
+        "title": f"{account.name} v{version}",
+        "url": post.url,
+        "description": description,
+        "color": style["color"],
+        "footer": {
+            "text": f"{style['label']} ({region}) • {account.handle}"
+            if region
+            else f"{style['label']} • {account.handle}",
+        },
+    }
+
+    ts = post.published_iso()
+    if ts:
+        embed["timestamp"] = ts
+
+    if post.image_url:
+        embed["thumbnail"] = {"url": post.image_url}
+
+    payload: dict[str, Any] = {
+        "content": f"{mention} {account.name}更新啦！（`{version}`）\n更新內容預覽：{preview}",
+        "embeds": [embed],
+    }
+    if allowed_mentions:
+        payload["allowed_mentions"] = allowed_mentions
+    return payload
 
 
 class DiscordPublisher:

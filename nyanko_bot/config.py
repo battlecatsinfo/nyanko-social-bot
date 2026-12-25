@@ -70,6 +70,9 @@ class BotConfig:
     fb_access_token: str | None = None
 
     accounts: list[AccountConfig] = field(default_factory=list)
+    app_update_accounts: list[AccountConfig] = field(default_factory=list)
+    discord_channel_id_update: str | None = None
+    discord_webhook_url_update: str | None = None
 
     def resolve_discord_target(self, account: AccountConfig) -> tuple[str | None, str | None]:
         """Return (webhook_url, channel_id) for an account, preferring account-level overrides."""
@@ -77,6 +80,11 @@ class BotConfig:
             return account.webhook_url, None
         if account.channel_id:
             return None, account.channel_id
+        if account.platform == Platform.APP_STORE:
+            if self.discord_webhook_url_update:
+                return self.discord_webhook_url_update, None
+            if self.discord_channel_id_update:
+                return None, self.discord_channel_id_update
         if self.discord_webhook_url:
             return self.discord_webhook_url, None
         return None, self.discord_channel_id
@@ -92,12 +100,18 @@ class BotConfig:
             return f"channel:{channel_id} (missing DISCORD_BOT_TOKEN)"
         return "unconfigured"
 
-    def has_discord_credentials(self) -> bool:
+    def has_discord_credentials(self, *, include_updates: bool = False) -> bool:
         if self.discord_webhook_url:
             return True
         if self.discord_bot_token and self.discord_channel_id:
             return True
-        for acc in self.accounts:
+        if include_updates:
+            if self.discord_webhook_url_update:
+                return True
+            if self.discord_bot_token and self.discord_channel_id_update:
+                return True
+        targets = self.app_update_accounts if include_updates else self.accounts
+        for acc in targets:
             if not acc.enabled:
                 continue
             webhook, channel_id = self.resolve_discord_target(acc)
@@ -142,6 +156,34 @@ def default_accounts() -> list[AccountConfig]:
     ]
 
 
+def default_app_update_accounts() -> list[AccountConfig]:
+    """Return the four regional iOS App Store Battle Cats apps."""
+    specs = [
+        ("TW", "繁體中文版", "jp.co.ponos.battlecatstw", "tw", "nyanko_update_tw"),
+        ("JP", "日文版", "jp.co.ponos.battlecats", "jp", "nyanko_update_jp"),
+        ("EN", "英文版", "jp.co.ponos.battlecatsen", "us", "nyanko_update_en"),
+        ("KR", "韓文版", "jp.co.ponos.battlecatskr", "kr", "nyanko_update_kr"),
+    ]
+    accounts: list[AccountConfig] = []
+    for region, label, bundle_id, country, default_role in specs:
+        accounts.append(
+            AccountConfig(
+                name=f"《貓咪大戰爭》{label}",
+                platform=Platform.APP_STORE,
+                handle=bundle_id,
+                enabled=True,
+                channel_id=_env_str(f"DISCORD_CHANNEL_ID_UPDATE_{region}"),
+                webhook_url=_env_str(f"DISCORD_WEBHOOK_URL_UPDATE_{region}"),
+                strategies=["itunes_lookup"],
+                country=country,
+                region=region,
+                role_id=_env_str(f"DISCORD_ROLE_ID_UPDATE_{region}"),
+                role_name=_env_str(f"DISCORD_ROLE_NAME_UPDATE_{region}") or default_role,
+            )
+        )
+    return accounts
+
+
 def load_config(env_path: str | Path | None = ".env") -> BotConfig:
     """Load BotConfig from optional .env file and environment variables."""
     if env_path is not None:
@@ -151,6 +193,8 @@ def load_config(env_path: str | Path | None = ".env") -> BotConfig:
         discord_bot_token=_env_str("DISCORD_BOT_TOKEN"),
         discord_channel_id=_env_str("DISCORD_CHANNEL_ID"),
         discord_webhook_url=_env_str("DISCORD_WEBHOOK_URL"),
+        discord_channel_id_update=_env_str("DISCORD_CHANNEL_ID_UPDATE"),
+        discord_webhook_url_update=_env_str("DISCORD_WEBHOOK_URL_UPDATE"),
         discord_api_base=_env_str("DISCORD_API_BASE") or "https://discord.com/api/v10",
         poll_interval_seconds=int(os.environ.get("POLL_INTERVAL_SECONDS") or 7200),
         state_db_path=_env_str("STATE_DB_PATH") or "data/state.db",
@@ -162,4 +206,5 @@ def load_config(env_path: str | Path | None = ".env") -> BotConfig:
         ig_session_id=_env_str("IG_SESSION_ID"),
         fb_access_token=_env_str("FB_ACCESS_TOKEN"),
         accounts=default_accounts(),
+        app_update_accounts=default_app_update_accounts(),
     )

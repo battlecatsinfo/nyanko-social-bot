@@ -11,11 +11,12 @@ class Platform(str, Enum):
     X = "x"
     INSTAGRAM = "instagram"
     FACEBOOK = "facebook"
+    APP_STORE = "app_store"
 
 
 @dataclass(frozen=True)
 class Post:
-    """Normalized social media post across X, Instagram, and Facebook."""
+    """Normalized social media post or app update entry."""
 
     platform: Platform
     account: str
@@ -27,6 +28,7 @@ class Post:
     image_url: str | None = None
     media_urls: tuple[str, ...] = ()
     source_strategy: str = ""
+    version: str | None = None
 
     @property
     def unique_key(self) -> str:
@@ -43,7 +45,7 @@ class Post:
 
 @dataclass
 class AccountConfig:
-    """Configuration for a single tracked social media account."""
+    """Configuration for a single tracked social media account or app."""
 
     name: str
     platform: Platform
@@ -56,6 +58,11 @@ class AccountConfig:
     # Optional custom endpoints (also used for testing/self-hosted bridges)
     api_base_url: str | None = None
     web_base_url: str | None = None
+    # Optional App Store / release update metadata
+    country: str | None = None
+    region: str | None = None
+    role_id: str | None = None
+    role_name: str | None = None
 
 
 @dataclass

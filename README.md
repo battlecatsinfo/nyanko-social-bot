@@ -128,6 +128,33 @@ FB_RSS_URL=http://127.0.0.1:1200/facebook/page/NyankoTW
 uv run python -m nyanko_bot
 ```
 
+### iOS App Store 版本更新通知（TW / JP / EN / KR）
+
+透過官方免金鑰的 iTunes Lookup API 偵測《貓咪大戰爭》四個語言版本（不需啟動 RSSHub）：
+
+```bash
+uv run python -m nyanko_bot --check-updates      # 查看目前四個版本與更新預覽（不寫入 DB、不發送 Discord）
+uv run python -m nyanko_bot --updates-dry-run    # 乾跑檢查（對照 state.db）
+uv run python -m nyanko_bot --updates-once       # 檢查並推播新版本至 Discord
+```
+
+建議於 `.env` 設定 `DISCORD_CHANNEL_ID_UPDATE`（或 `DISCORD_WEBHOOK_URL_UPDATE`）以及各區身分組 ID（`DISCORD_ROLE_ID_UPDATE_TW` / `JP` / `EN` / `KR`）。
+
+通知範例：
+
+```text
+<@&ROLE_ID> 《貓咪大戰爭》繁體中文版更新啦！（`16.0.1`）
+更新內容預覽：[16.0.1] ■修正部分程式錯誤
+```
+
+若要配合週一至週五 **UTC+8 10:00** 左右（UTC `02:00`）檢查更新，可加入 `cron`：
+
+```cron
+# 週一至週五 09:55–10:55 (UTC+8) 每 15 分鐘檢查一次（以主機時區 UTC 為例：01:55–02:55）
+55 1 * * 1-5 cd /path/to/nyanko-social-bot && uv run python -m nyanko_bot --updates-once >> /var/log/nyanko-updates.log 2>&1
+10,25,40,55 2 * * 1-5 cd /path/to/nyanko-social-bot && uv run python -m nyanko_bot --updates-once >> /var/log/nyanko-updates.log 2>&1
+```
+
 ## 開發與測試
 
 專案核心只使用 Python 標準函式庫，並內建本機 Mock Server，無需連網即可執行完整測試：
