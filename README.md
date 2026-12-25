@@ -147,12 +147,12 @@ uv run python -m nyanko_bot --updates-once       # 檢查並推播新版本至 D
 更新內容預覽：[16.0.1] ■修正部分程式錯誤
 ```
 
-若要配合週一至週五 **UTC+8 10:00** 左右（UTC `02:00`）檢查更新，可加入 `cron`：
+若要配合週一至週五 **UTC+8 09:58–10:10** 每 2 分鐘檢查一次（以主機時區 UTC 為例：`01:58`、`02:00–02:10`），可加入 `cron`：
 
 ```cron
-# 週一至週五 09:55–10:55 (UTC+8) 每 15 分鐘檢查一次（以主機時區 UTC 為例：01:55–02:55）
-55 1 * * 1-5 cd /path/to/nyanko-social-bot && uv run python -m nyanko_bot --updates-once >> /var/log/nyanko-updates.log 2>&1
-10,25,40,55 2 * * 1-5 cd /path/to/nyanko-social-bot && uv run python -m nyanko_bot --updates-once >> /var/log/nyanko-updates.log 2>&1
+# 週一至週五 09:58–10:10 (UTC+8) 每 2 分鐘檢查一次（UTC: 01:58, 02:00, 02:02, 02:04, 02:06, 02:08, 02:10）
+58 1 * * 1-5 cd /path/to/nyanko-social-bot && uv run python -m nyanko_bot --updates-once >> /var/log/nyanko-updates.log 2>&1
+0,2,4,6,8,10 2 * * 1-5 cd /path/to/nyanko-social-bot && uv run python -m nyanko_bot --updates-once >> /var/log/nyanko-updates.log 2>&1
 ```
 
 ## 開發與測試
