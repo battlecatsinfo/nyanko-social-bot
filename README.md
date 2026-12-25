@@ -40,7 +40,9 @@ cd ..
 
 - `rsshub/` 已加入 `.gitignore`，不會被提交到版本庫。
 - 若將 RSSHub 放在其他位置，執行時可透過 `RSSHUB_DIR=/path/to/rsshub` 指定路徑。
-- 如需設定 Twitter/Instagram 等平台的 Cookie 或帳號憑證，請依 [RSSHub 文件](https://docs.rsshub.app/) 在 `rsshub/.env` 中設定。
+- 如需設定 Twitter/Instagram/Facebook 等平台的 Cookie 或帳號憑證，請依 [RSSHub 文件](https://docs.rsshub.app/) 在 `rsshub/.env` 中設定。
+  - **Instagram**：建議另行建立一個 **Instagram 小號（備用帳號）** 登入取得 Cookie，並於 `rsshub/.env` 設定 `INSTAGRAM_COOKIE`（僅需 `sessionid` 與 `ds_user_id`），避免使用主帳號觸發風控或遭到限制。
+  - **Facebook**：公開粉專通常免登入即可抓取；若遇到限流或登入牆，可於 `rsshub/.env` 設定 `FACEBOOK_COOKIE`（僅需 `c_user` 與 `xs`）。
 
 ### 3. 設定 `.env`
 
@@ -68,9 +70,11 @@ DISCORD_CHANNEL_ID_FB=333333333333333333
 
 ```env
 X_RSS_URL=http://127.0.0.1:1200/twitter/user/PONOS_GAME
-IG_RSS_URL=http://127.0.0.1:1200/picuki/profile/insta_nyanko_zh
-FB_RSS_URL=
+IG_RSS_URL=http://127.0.0.1:1200/instagram/user/insta_nyanko_zh
+FB_RSS_URL=http://127.0.0.1:1200/facebook/page/NyankoTW
 ```
+
+> 使用 RSSHub 抓取 Instagram 時，建議另開一個 **Instagram 小號** 來取得 `INSTAGRAM_COOKIE`（填入 `rsshub/.env`），避免主帳號因頻繁自動請求而被登出、要求驗證或遭到停權。
 
 ### 4. 執行
 
